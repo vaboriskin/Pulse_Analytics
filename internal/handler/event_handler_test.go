@@ -7,24 +7,33 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vaboriskin/pulse-analytics/internal/model"
 	"github.com/vaboriskin/pulse-analytics/internal/service"
 )
 
-type mockEventRepository struct {
-	event *model.Event
+type mockEventPublisher struct {
+	publishedKey   []byte
+	publishedValue []byte
+	publishErr     error
+	publishCalled  bool
 }
 
-func (m *mockEventRepository) Create(ctx context.Context, event *model.Event) error {
-	m.event = event
-	return nil
+func (m *mockEventPublisher) Publish(
+	ctx context.Context,
+	key []byte,
+	value []byte,
+) error {
+	m.publishCalled = true
+	m.publishedKey = key
+	m.publishedValue = value
+
+	return m.publishErr
 }
 
 func newTestEventHandler() *EventHandler {
-	repo := &mockEventRepository{}
-	svc := service.NewEventService(repo)
+	publisher := &mockEventPublisher{}
+	eventService := service.NewEventService(publisher)
 
-	return NewEventHandler(svc)
+	return NewEventHandler(eventService)
 }
 
 func TestEventHandler_Create_Success(t *testing.T) {

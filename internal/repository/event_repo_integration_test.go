@@ -177,7 +177,23 @@ func TestEventRepository_Create_DuplicateID(t *testing.T) {
 
 	err = repo.Create(ctx, duplicateEvent)
 
-	if err == nil {
-		t.Fatal("expected error when creating event with duplicate ID")
+	if err != nil {
+		t.Fatalf("expected no error for duplicate event, got: %v", err)
+	}
+
+	var count int
+
+	err = pool.QueryRow(
+		ctx,
+		"SELECT COUNT(*) FROM events WHERE id = $1",
+		event.ID,
+	).Scan(&count)
+
+	if err != nil {
+		t.Fatalf("count events: %v", err)
+	}
+
+	if count != 1 {
+		t.Fatalf("expected 1 event, got %d", count)
 	}
 }

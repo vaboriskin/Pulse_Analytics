@@ -13,5 +13,5 @@ type Event struct {
 	UserID     *string         `json:"user_id"`
 	Properties json.RawMessage `json:"properties"`
 	OccurredAt time.Time       `json:"occurred_at"`
-	CreatedAt  time.Time       `json:"created_at"`
+	CreatedAt  time.Time       `json:"-"`
 }

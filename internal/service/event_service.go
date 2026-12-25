@@ -11,17 +11,21 @@ import (
 	"github.com/vaboriskin/pulse-analytics/internal/model"
 )
 
+type EventPublisher interface {
+	Publish(ctx context.Context, key []byte, value []byte) error
+}
+
 type EventRepository interface {
 	Create(ctx context.Context, event *model.Event) error
 }
 
 type EventService struct {
-	repo EventRepository
+	publisher EventPublisher
 }
 
-func NewEventService(repo EventRepository) *EventService {
+func NewEventService(publisher EventPublisher) *EventService {
 	return &EventService{
-		repo: repo,
+		publisher: publisher,
 	}
 }
 
@@ -51,5 +55,10 @@ func (s *EventService) Create(ctx context.Context, event *model.Event) error {
 		event.OccurredAt = time.Now().UTC()
 	}
 
-	return s.repo.Create(ctx, event)
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+
+	return s.publisher.Publish(ctx, []byte(event.ID.String()), payload)
 }

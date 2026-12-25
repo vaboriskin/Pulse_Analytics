@@ -2,8 +2,10 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vaboriskin/pulse-analytics/internal/model"
 )
@@ -28,6 +30,7 @@ func (r *EventRepository) Create(ctx context.Context, event *model.Event) error 
 		occurred_at
 		)
 		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO NOTHING
 		RETURNING created_at
 	`
 
@@ -40,6 +43,11 @@ func (r *EventRepository) Create(ctx context.Context, event *model.Event) error 
 		event.Properties,
 		event.OccurredAt,
 	).Scan(&event.CreatedAt)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+
 	if err != nil {
 		return fmt.Errorf("create event: %w", err)
 	}

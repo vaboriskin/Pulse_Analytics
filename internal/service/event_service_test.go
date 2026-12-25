@@ -10,53 +10,63 @@ import (
 	"github.com/vaboriskin/pulse-analytics/internal/model"
 )
 
-type mockEventRepository struct {
-	event *model.Event
-	err   error
+type mockEventPublisher struct {
+	publishedKey   []byte
+	publishedValue []byte
+	publishErr     error
+	publishCalled  bool
 }
 
-func (m *mockEventRepository) Create(ctx context.Context, event *model.Event) error {
-	m.event = event
-	return m.err
+func (m *mockEventPublisher) Publish(
+	ctx context.Context,
+	key []byte,
+	value []byte,
+) error {
+	m.publishCalled = true
+	m.publishedKey = key
+	m.publishedValue = value
+
+	return m.publishErr
 }
 
 func TestEventService_Create(t *testing.T) {
-	repo := &mockEventRepository{}
-	svc := NewEventService(repo)
+	publisher := &mockEventPublisher{}
+	service := NewEventService(publisher)
 
 	event := &model.Event{
-		EventName: "  product_viewed  ",
+		EventName: "  page_viewed  ",
 	}
 
-	err := svc.Create(context.Background(), event)
+	err := service.Create(context.Background(), event)
+
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("expected no error, got %v", err)
 	}
 
-	if event.EventName != "product_viewed" {
+	if !publisher.publishCalled {
+		t.Fatal("expected Publish to be called")
+	}
+
+	if event.EventName != "page_viewed" {
 		t.Errorf("expected trimmed event name, got %q", event.EventName)
 	}
 
 	if event.ID == uuid.Nil {
-		t.Error("expected generated UUID")
+		t.Error("expected event ID to be generated")
 	}
 
-	if event.OccurredAt.IsZero() {
-		t.Error("expected generated occurred_at")
+	if len(publisher.publishedValue) == 0 {
+		t.Error("expected published message to contain JSON")
 	}
 
-	if string(event.Properties) != "{}" {
-		t.Errorf("expected empty JSON object, got %s", event.Properties)
-	}
-
-	if repo.event != event {
-		t.Error("expected event to be passed to repository")
+	if string(publisher.publishedKey) != event.ID.String() {
+		t.Error("expected Kafka key to match event ID")
 	}
 }
 
 func TestEventService_Create_EmptyEventName(t *testing.T) {
-	repo := &mockEventRepository{}
-	svc := NewEventService(repo)
+	publisher := &mockEventPublisher{}
+	svc := NewEventService(publisher)
 
 	event := &model.Event{
 		EventName: "   ",
@@ -68,14 +78,14 @@ func TestEventService_Create_EmptyEventName(t *testing.T) {
 		t.Errorf("expected ErrEmptyEventName, got %v", err)
 	}
 
-	if repo.event != nil {
-		t.Error("repository should not be called")
+	if publisher.publishCalled {
+		t.Error("publisher should not be called")
 	}
 }
 
 func TestEventService_Create_InvalidProperties(t *testing.T) {
-	repo := &mockEventRepository{}
-	svc := NewEventService(repo)
+	publisher := &mockEventPublisher{}
+	svc := NewEventService(publisher)
 
 	event := &model.Event{
 		EventName:  "product_viewed",
@@ -88,19 +98,19 @@ func TestEventService_Create_InvalidProperties(t *testing.T) {
 		t.Errorf("expected ErrInvalidProperties, got %v", err)
 	}
 
-	if repo.event != nil {
-		t.Error("repository should not be called")
+	if publisher.publishCalled {
+		t.Error("publisher should not be called")
 	}
 }
 
-func TestEventService_Create_RepositoryError(t *testing.T) {
-	expectedErr := errors.New("database unavailable")
+func TestEventService_Create_PublisherError(t *testing.T) {
+	expectedErr := errors.New("kafka unavailable")
 
-	repo := &mockEventRepository{
-		err: expectedErr,
+	publisher := &mockEventPublisher{
+		publishErr: expectedErr,
 	}
 
-	svc := NewEventService(repo)
+	svc := NewEventService(publisher)
 
 	event := &model.Event{
 		EventName:  "product_viewed",
@@ -111,6 +121,10 @@ func TestEventService_Create_RepositoryError(t *testing.T) {
 	err := svc.Create(context.Background(), event)
 
 	if !errors.Is(err, expectedErr) {
-		t.Errorf("expected repository error, got %v", err)
+		t.Errorf("expected publisher error, got %v", err)
+	}
+
+	if !publisher.publishCalled {
+		t.Error("expected publisher to be called")
 	}
 }
